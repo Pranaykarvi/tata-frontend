@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "leaflet/dist/leaflet.css";
+
+/*
+ * Design tokens — the ONLY place colours are defined. Every .tsx references
+ * these via Tailwind aliases or var(). Aesthetic: automotive instrument
+ * cluster / F1 pit-wall. Dark-first, tabular monospace numerics, thin borders,
+ * no rounding, no shadows, no gradients.
+ */
+:root {
+  --bg-void: #05080f;
+  --bg-panel: #0a1220;
+  --bg-elevated: #101b2e;
+  --border-subtle: #1b2942;
+  --border-strong: #2a3e63;
+
+  --text-primary: #eaf1fb;
+  --text-secondary: #a6b6d0;
+  --text-muted: #64748b;
+
+  --accent: #0a6fc2;
+  --accent-bright: #33a1e8;
+
+  --route-a: #2e9be6;
+  --route-b: #12c6b3;
+  --route-c: #7a8ca6;
+
+  --state-healthy: #2fbf71;
+  --state-degraded: #e8a13c;
+  --state-hazard: #e5484d;
+  --state-confirmed: #e5484d;
+
+  --fleet-anon: #5a6b85;
+
+  --font-mono: "JetBrains Mono", "SF Mono", "Menlo", ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* Leaflet surface must match the void, not Leaflet's default grey. */
+.leaflet-container {
+  background: var(--bg-void);
+  font-family: var(--font-mono);
+}
+
+/*
+ * Segment recolour animates over ~400 ms so decay/healing reads as a gradual
+ * recovery rather than a jump cut. Applied to path strokes only (vehicle
+ * markers move via geometry, not stroke, so they stay crisp).
+ */
+.seg-path {
+  transition: stroke 400ms ease, stroke-opacity 400ms ease, stroke-width 400ms ease;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.leaflet-popup-content {
+  margin: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.leaflet-bar,
+.leaflet-control-attribution {
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+.leaflet-bar a {
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+}
+
+/* Ablation-off desaturation: applied to the whole map wrapper. */
+.dna-off .leaflet-container {
+  filter: grayscale(1) brightness(0.85);
+  transition: filter 400ms ease;
+}
+
+.dna-on .leaflet-container {
+  filter: none;
+  transition: filter 400ms ease;
+}
+
+@keyframes fadein {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-void);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+}

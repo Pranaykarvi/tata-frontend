@@ -4,7 +4,7 @@ import { useIraStore } from "@/store/useIraStore";
 import type { ConnectionStatus } from "@/lib/types";
 
 const LABEL: Record<ConnectionStatus, string> = {
-  connecting: "connecting",
+  connecting: "waking server",
   live: "live",
   reconnecting: "reconnecting",
   closed: "offline",

@@ -124,3 +124,14 @@ export function backendWsUrl(): string {
   }
   return "ws://localhost:8000/ws";
 }
+
+/** HTTP origin of the API — used to ping /api/health and wake Render cold starts. */
+export function backendHttpBase(): string {
+  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
+    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/$/, "");
+  }
+  const ws = backendWsUrl();
+  const asHttp = ws.replace(/^ws/i, "http");
+  const u = new URL(asHttp);
+  return `${u.protocol}//${u.host}`;
+}

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect } from "react";
 
 import { TopBar } from "@/components/panel/TopBar";
+import { BackendWakeOverlay } from "@/components/BackendWakeOverlay";
 import { useIraStore } from "@/store/useIraStore";
 
 // The map touches Leaflet (window/document) so it must never render on the server.
@@ -36,6 +37,7 @@ export default function Page() {
 
   return (
     <main className="grid h-screen grid-cols-[1fr_420px] grid-rows-[auto_1fr] bg-void">
+      <BackendWakeOverlay />
       <div className="col-span-2">
         <TopBar />
       </div>

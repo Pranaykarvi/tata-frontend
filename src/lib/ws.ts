@@ -12,8 +12,8 @@ type SnapshotCb = (s: Snapshot) => void;
 type AckCb = (a: Ack) => void;
 type StatusCb = (s: ConnectionStatus) => void;
 
-const BASE_BACKOFF_MS = 1500;
-const MAX_BACKOFF_MS = 10000;
+const BASE_BACKOFF_MS = 800;
+const MAX_BACKOFF_MS = 5000;
 
 /**
  * A single reconnecting WebSocket to the iRA backend. Survives React
@@ -36,6 +36,10 @@ export class IraSocket {
     this.url = url;
   }
 
+  getUrl(): string {
+    return this.url;
+  }
+
   connect(): void {
     if (
       this.ws &&
@@ -47,7 +51,14 @@ export class IraSocket {
     this.closedByUser = false;
     this.setStatus(this.backoff === BASE_BACKOFF_MS ? "connecting" : "reconnecting");
 
-    const ws = new WebSocket(this.url);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(this.url);
+    } catch {
+      this.setStatus("reconnecting");
+      this.scheduleReconnect();
+      return;
+    }
     this.ws = ws;
 
     ws.onopen = () => {
@@ -78,7 +89,12 @@ export class IraSocket {
     };
 
     ws.onerror = () => {
-      ws.close();
+      // onclose will fire next and schedule reconnect
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
     };
   }
 
@@ -86,7 +102,7 @@ export class IraSocket {
     if (this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.backoff = Math.min(MAX_BACKOFF_MS, this.backoff * 1.5);
+      this.backoff = Math.min(MAX_BACKOFF_MS, this.backoff * 1.4);
       this.connect();
     }, this.backoff);
   }
@@ -112,26 +128,53 @@ export class IraSocket {
   }
 }
 
+/** Normalize env mistakes: https→wss, http→ws, ensure trailing /ws. */
+export function normalizeWsUrl(raw: string): string {
+  let s = raw.trim();
+  if (!s) return s;
+  if (s.startsWith("https://")) s = "wss://" + s.slice("https://".length);
+  else if (s.startsWith("http://")) s = "ws://" + s.slice("http://".length);
+  // Page is https → never allow plain ws (browser blocks mixed content)
+  if (
+    typeof window !== "undefined" &&
+    window.location.protocol === "https:" &&
+    s.startsWith("ws://")
+  ) {
+    s = "wss://" + s.slice("ws://".length);
+  }
+  try {
+    const u = new URL(s);
+    if (!u.pathname || u.pathname === "/") u.pathname = "/ws";
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return s;
+  }
+}
+
 export function backendWsUrl(): string {
   if (process.env.NEXT_PUBLIC_BACKEND_WS) {
-    return process.env.NEXT_PUBLIC_BACKEND_WS;
+    return normalizeWsUrl(process.env.NEXT_PUBLIC_BACKEND_WS);
   }
   const httpBase = process.env.NEXT_PUBLIC_BACKEND_URL;
   if (httpBase) {
     const u = new URL(httpBase.replace(/\/$/, ""));
     const proto = u.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${u.host}/ws`;
+    return normalizeWsUrl(`${proto}//${u.host}/ws`);
   }
   return "ws://localhost:8000/ws";
 }
 
-/** HTTP origin of the API — used to ping /api/health and wake Render cold starts. */
+/** HTTP origin of the API — used to ping /api/health and poll snapshots. */
 export function backendHttpBase(): string {
   if (process.env.NEXT_PUBLIC_BACKEND_URL) {
     return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/$/, "");
   }
   const ws = backendWsUrl();
   const asHttp = ws.replace(/^ws/i, "http");
-  const u = new URL(asHttp);
-  return `${u.protocol}//${u.host}`;
+  try {
+    const u = new URL(asHttp);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return asHttp.replace(/\/ws\/?$/, "");
+  }
 }

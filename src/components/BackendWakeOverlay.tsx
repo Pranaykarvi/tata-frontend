@@ -2,21 +2,26 @@
 
 import { useEffect, useState } from "react";
 
-import { backendHttpBase } from "@/lib/ws";
+import { backendHttpBase, backendWsUrl } from "@/lib/ws";
 import { useIraStore } from "@/store/useIraStore";
 
 /**
- * Full-screen gate while the Render free-tier backend is cold-starting.
- * Pings /api/health in parallel with the WebSocket so the instance wakes ASAP.
- * Hides as soon as we have network geometry (first successful WS payload).
+ * Full-screen gate until we have network + snapshot data.
+ * Elapsed seconds are display-only — they do NOT lock the screen.
+ * HTTP /api/network + /api/snapshot can clear this even if WebSocket fails.
  */
 export function BackendWakeOverlay() {
   const network = useIraStore((s) => s.network);
+  const snapshot = useIraStore((s) => s.snapshot);
   const status = useIraStore((s) => s.connectionStatus);
   const [elapsed, setElapsed] = useState(0);
   const [healthOk, setHealthOk] = useState(false);
+  const [wsUrl] = useState(() => backendWsUrl());
+  const [httpBase] = useState(() => backendHttpBase());
 
-  const waiting = !network && status !== "live";
+  // Clear as soon as we have data — timer never blocks dismissal.
+  const ready = Boolean(network && snapshot);
+  const waiting = !ready;
 
   useEffect(() => {
     if (!waiting) return;
@@ -28,11 +33,10 @@ export function BackendWakeOverlay() {
   useEffect(() => {
     if (!waiting) return;
     let cancelled = false;
-    const base = backendHttpBase();
 
     const ping = async () => {
       try {
-        const res = await fetch(`${base}/api/health`, {
+        const res = await fetch(`${httpBase}/api/health`, {
           cache: "no-store",
           mode: "cors",
         });
@@ -43,21 +47,22 @@ export function BackendWakeOverlay() {
     };
 
     void ping();
-    const id = setInterval(ping, 4000);
+    const id = setInterval(ping, 3000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [waiting]);
+  }, [waiting, httpBase]);
 
   if (!waiting) return null;
 
-  const phase =
-    elapsed < 5
-      ? "Connecting to fleet server…"
-      : elapsed < 55
-        ? "Waking the free-tier server — first load can take ~30–60s"
-        : "Still waking — Render free instances sleep when idle";
+  const phase = !healthOk
+    ? elapsed < 55
+      ? "Waking the free-tier server — first load can take ~30–60s"
+      : "Still waking Render — free instances sleep when idle"
+    : status === "live"
+      ? "Loading fleet telemetry…"
+      : "Server is up — WebSocket still connecting (HTTP fallback active)";
 
   return (
     <div
@@ -73,9 +78,9 @@ export function BackendWakeOverlay() {
           {phase}
         </h2>
         <p className="mt-3 max-w-md text-[12px] leading-relaxed text-text-secondary">
-          The demo backend sleeps after idle time on Render&apos;s free plan.
-          This screen clears the moment the WebSocket comes live — no refresh
-          needed.
+          {healthOk
+            ? "HTTP is healthy. If this stays up, check that NEXT_PUBLIC_BACKEND_WS uses wss://…/ws (not https:// or ws://)."
+            : "The demo backend sleeps after idle time on Render’s free plan. This screen clears when data arrives — no refresh needed."}
         </p>
       </div>
 
@@ -104,7 +109,12 @@ export function BackendWakeOverlay() {
         <div className="text-center">
           <div
             className="text-[12px] font-semibold uppercase tracking-widest"
-            style={{ color: "var(--state-degraded)" }}
+            style={{
+              color:
+                status === "live"
+                  ? "var(--state-healthy)"
+                  : "var(--state-degraded)",
+            }}
           >
             {status}
           </div>
@@ -112,6 +122,11 @@ export function BackendWakeOverlay() {
             websocket
           </div>
         </div>
+      </div>
+
+      <div className="max-w-lg break-all text-center text-[10px] text-text-muted">
+        <div>WS {wsUrl}</div>
+        <div className="mt-1">HTTP {httpBase}</div>
       </div>
 
       <div

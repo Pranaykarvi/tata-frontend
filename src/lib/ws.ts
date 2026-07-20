@@ -113,7 +113,14 @@ export class IraSocket {
 }
 
 export function backendWsUrl(): string {
-  const base =
-    process.env.NEXT_PUBLIC_BACKEND_WS ?? "ws://localhost:8000/ws";
-  return base;
+  if (process.env.NEXT_PUBLIC_BACKEND_WS) {
+    return process.env.NEXT_PUBLIC_BACKEND_WS;
+  }
+  const httpBase = process.env.NEXT_PUBLIC_BACKEND_URL;
+  if (httpBase) {
+    const u = new URL(httpBase.replace(/\/$/, ""));
+    const proto = u.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${u.host}/ws`;
+  }
+  return "ws://localhost:8000/ws";
 }
